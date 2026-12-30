@@ -1,6 +1,7 @@
 import type { Design } from '../domain/design';
 import { deckY, halfBreadth, section, sheerZ } from '../domain/hull';
 import { houndsZ, spreaderLevels, spreaderReach, tallest } from '../domain/rig';
+import type { HullForm } from '../domain/types';
 import type { Format } from '../domain/units';
 import { DimH, type Frame, type Layers, poly, range } from './svg';
 
@@ -12,21 +13,26 @@ interface Props {
   dimRow: number;
 }
 
-/** View from ahead. With hull lines on, it carries the body plan: aft sections left, forward sections right. */
-export function FrontView({ d, f, layers, fmt, dimRow }: Props) {
-  const { form, app, deck, rig, hydro } = d;
-  const { u, v, s } = f;
+/** Widest half breadth at each height, then the sheer rising to the stem, as [y, z]. */
+export function silhouette(form: HullForm): { side: [number, number][]; sheer: [number, number][] } {
   const L = form.loa;
   const xs = range(0, L, 80);
-
-  // Silhouette: widest half breadth at each height, then the sheer rising to the stem.
   const wide = form.maxBeamAt * L;
   const zEdge = sheerZ(form, wide);
   const side = range(0, 1, 40).map((t): [number, number] => {
     const z = -form.tc + (zEdge + form.tc) * t * t;
     return [Math.max(...xs.map((x) => (z <= sheerZ(form, x) ? halfBreadth(form, x, z) : 0))), z];
   });
-  const sheer = range(wide, 0, 40).map((x): [number, number] => [deckY(form, x), sheerZ(form, x)]);
+  return { side, sheer: range(wide, 0, 40).map((x): [number, number] => [deckY(form, x), sheerZ(form, x)]) };
+}
+
+/** View from ahead. With hull lines on, it carries the body plan: aft sections left, forward sections right. */
+export function FrontView({ d, f, layers, fmt, dimRow }: Props) {
+  const { form, app, deck, rig, hydro } = d;
+  const { u, v, s } = f;
+  const L = form.loa;
+
+  const { side, sheer } = silhouette(form);
   const half = [...side, ...sheer];
   const closed = (pts: [number, number][]) => poly([...pts.map(([y, z]): [number, number] => [u(y), v(z)]), ...[...pts].reverse().map(([y, z]): [number, number] => [u(-y), v(z)])], true);
 

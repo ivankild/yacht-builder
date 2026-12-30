@@ -7,9 +7,10 @@ import type { HullId } from './domain/types';
 import { makeFormat } from './domain/units';
 import { type Conditions, DEFAULT_CONDITIONS } from './domain/waves';
 import { BriefPanel } from './ui/BriefPanel';
+import { ComparePanel, lineUp, MOST, type Other } from './ui/ComparePanel';
 import { Segmented } from './ui/Controls';
 import { history, startHistory } from './ui/history';
-import { DEFAULT_PROJECT, detachPreset, download, fileName, fromPreset, loadProject, parseProject, type Project, resetAll, resetField, standaloneSvg, storeProject, withMasts } from './ui/project';
+import { changes, DEFAULT_PROJECT, designOf, detachPreset, download, fileName, fromPreset, loadProject, parseProject, type Project, resetAll, resetField, rivalOf, standaloneSvg, storeProject, withMasts } from './ui/project';
 import { ResultsPanel } from './ui/ResultsPanel';
 import { Drawing, type ViewMode } from './views/Drawing';
 import type { Layers } from './views/svg';
@@ -36,6 +37,8 @@ export function App() {
   const [layers, setLayers] = useState<Layers>({ sails: true, lines: false, centres: false, dims: true });
   const [message, setMessage] = useState<string | null>(null);
   const [trial, setTrial] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [others, setOthers] = useState<Other[]>([]);
   const [conditions, setConditions] = useState<Conditions>(DEFAULT_CONDITIONS);
   const svgRef = useRef<SVGSVGElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -73,20 +76,37 @@ export function App() {
   const rigId = live.rig ?? rigs[0].spec.id;
   const design = useMemo(() => createDesign(brief, hullId, rigId, tuning, { helm, rudder, stern, square, spreaders, preset }), [brief, hullId, rigId, tuning, helm, rudder, stern, square, spreaders, preset]);
 
+  const built = useMemo(() => others.map((o) => designOf(o.project)), [others]);
+  const boats = useMemo(() => lineUp(live, design, others, built), [live, design, others, built]);
+  // Kept from one render to the next: a new list would start the sea trial again.
+  const sailing = useMemo(() => (comparing ? boats : boats.slice(0, 1)), [comparing, boats]);
+
   const patch = (p: Partial<Project>) => setProject((o) => ({ ...o, ...p }));
   // Set only while the latest step is the one that left a production boat behind.
   const before = steps.past.at(-1);
   const left = before && !project.preset && before.brief === project.brief ? presetById(before.preset) : null;
 
-  const open = async (file: File | undefined) => {
+  const read = async (file: File | undefined, use: (p: Project) => void) => {
     if (!file) return;
     try {
-      const opened = parseProject(await file.text());
-      setProject(() => opened);
+      use(parseProject(await file.text()));
       setMessage(null);
     } catch {
       setMessage(`${file.name} is not a Yacht Builder project. Choose a .json file saved from this app.`);
     }
+  };
+
+  const addOther = (o: Project, saved: boolean) => setOthers((list) => (list.length < MOST ? [...list, { key: crypto.randomUUID(), project: o, saved }] : list));
+  const addPreset = (id: string) => {
+    const p = presetById(id);
+    if (p) addOther(fromPreset(DEFAULT_PROJECT, p), false);
+  };
+  const compare = () => {
+    if (!comparing && !others.length) {
+      const changed = changes(project, { hull: hulls[0].spec.id, rig: rigs[0].spec.id, spreaders: design.rig.usualSpreaders });
+      addPreset(rivalOf(project, changed.size > 0).id);
+    }
+    setComparing(!comparing);
   };
 
   const stats: [string, string][] = [
@@ -109,13 +129,14 @@ export function App() {
         </div>
         <div className="actions">
           <Segmented legend="Units" hideLegend name="units" value={project.units} options={[{ value: 'metric', label: 'm' }, { value: 'imperial', label: 'ft' }]} onChange={(units) => patch({ units })} />
-          <button type="button" className="primary" onClick={() => setTrial(true)}>Sea trial</button>
+          <button type="button" className="toggle" aria-pressed={comparing} onClick={compare}>Compare</button>
+          <button type="button" className="primary" onClick={() => setTrial(true)}>Sea trial{sailing.length > 1 && `, ${sailing.length} boats`}</button>
           <button type="button" onClick={() => setProject((o) => ({ ...DEFAULT_PROJECT, units: o.units }))}>New</button>
           <button type="button" onClick={() => fileRef.current?.click()}>Open</button>
           <button type="button" onClick={() => download(fileName(project.name, 'json'), JSON.stringify(project, null, 2), 'application/json')}>Save</button>
-          <button type="button" onClick={() => svgRef.current && download(fileName(project.name, 'svg'), standaloneSvg(svgRef.current), 'image/svg+xml')}>Export drawing</button>
+          <button type="button" onClick={() => svgRef.current && download(fileName(comparing ? `${project.name} comparison` : project.name, 'svg'), standaloneSvg(svgRef.current), 'image/svg+xml')}>Export drawing</button>
           <button type="button" onClick={() => download(fileName(`${project.name} offsets`, 'csv'), offsetsCsv(design), 'text/csv')}>Export offsets</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { void read(e.target.files?.[0], (p) => setProject(() => p)); e.target.value = ''; }} />
         </div>
       </header>
       {message && (
@@ -143,27 +164,33 @@ export function App() {
           onResetAll={() => setProject(resetAll)}
           onUndo={() => dispatch({ type: 'undo' })}
         />
-        <div className="board">
-          <div className="toolbar">
-            <Segmented legend="View" hideLegend name="view" value={mode} options={[{ value: 'sheet', label: 'All views' }, { value: 'side', label: 'Side' }, { value: 'top', label: 'Top' }, { value: 'front', label: 'Front' }]} onChange={setMode} />
-            <div className="layers" role="group" aria-label="Show on drawing">
-              {LAYERS.map(({ id, label }) => (
-                <label key={id}>
-                  <input type="checkbox" checked={layers[id]} onChange={(e) => setLayers((o) => ({ ...o, [id]: e.target.checked }))} /> {label}
-                </label>
-              ))}
+        {comparing ? (
+          <ComparePanel boats={boats} others={others} fmt={fmt} svgRef={svgRef} onAdd={addPreset} onOpen={(file) => void read(file, (p) => addOther(p, true))} onRemove={(key) => setOthers((list) => list.filter((o) => o.key !== key))} />
+        ) : (
+          <>
+            <div className="board">
+              <div className="toolbar">
+                <Segmented legend="View" hideLegend name="view" value={mode} options={[{ value: 'sheet', label: 'All views' }, { value: 'side', label: 'Side' }, { value: 'top', label: 'Top' }, { value: 'front', label: 'Front' }]} onChange={setMode} />
+                <div className="layers" role="group" aria-label="Show on drawing">
+                  {LAYERS.map(({ id, label }) => (
+                    <label key={id}>
+                      <input type="checkbox" checked={layers[id]} onChange={(e) => setLayers((o) => ({ ...o, [id]: e.target.checked }))} /> {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <Drawing d={design} name={project.name || 'Untitled yacht'} mode={mode} layers={layers} fmt={fmt} svgRef={svgRef} />
+              <dl className="stats">
+                {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
             </div>
-          </div>
-          <Drawing d={design} name={project.name || 'Untitled yacht'} mode={mode} layers={layers} fmt={fmt} svgRef={svgRef} />
-          <dl className="stats">
-            {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </div>
-        <ResultsPanel d={design} fmt={fmt} />
+            <ResultsPanel d={design} fmt={fmt} />
+          </>
+        )}
       </main>
       {trial && (
         <Suspense fallback={<p className="trial-loading" role="status">Preparing the sea trial…</p>}>
-          <SeaTrialModal design={design} name={project.name || 'Untitled yacht'} fmt={fmt} conditions={conditions} onConditions={setConditions} onClose={() => setTrial(false)} />
+          <SeaTrialModal boats={sailing} fmt={fmt} conditions={conditions} onConditions={setConditions} onClose={() => setTrial(false)} />
         </Suspense>
       )}
     </div>

@@ -11,7 +11,7 @@ import { Segmented } from './Controls';
 import { GzChart } from './GzChart';
 
 type Tab = 'checks' | 'data' | 'stability' | 'sails';
-const RUDDER_NAMES: Record<RudderKind, string> = { keelHung: 'rudder on the keel', skeg: 'rudder on a skeg', spade: 'spade rudder', twin: 'double rudder', outboard: 'outboard rudder' };
+export const RUDDER_NAMES: Record<RudderKind, string> = { keelHung: 'rudder on the keel', skeg: 'rudder on a skeg', spade: 'spade rudder', twin: 'double rudder', outboard: 'outboard rudder' };
 const LEVEL = { ok: ['✓', 'Passed'], info: ['i', 'Note'], warn: ['!', 'Warning'], fail: ['✕', 'Problem'] } as const;
 
 function Rows({ rows }: { rows: [string, ReactNode][] }) {

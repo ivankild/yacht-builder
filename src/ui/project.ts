@@ -1,7 +1,8 @@
 import { COCKPITS, HELMS, HULLS, LIMITS, RIGS, RUDDERS } from '../domain/catalog';
-import { NEUTRAL, suggestedShape, suggestedSteering } from '../domain/design';
+import { createDesign, type Design, NEUTRAL, suggestedShape, suggestedSteering } from '../domain/design';
 import { clamp } from '../domain/math';
-import { type Preset, presetById, presetName } from '../domain/presets';
+import { type Estimate, type Preset, presetById, presetName, PRESETS } from '../domain/presets';
+import { suggestHulls, suggestRigs } from '../domain/suggest';
 import type { Brief, HelmId, HullId, MastCount, RigId, RudderId, Tuning } from '../domain/types';
 import type { Units } from '../domain/units';
 
@@ -57,6 +58,33 @@ export function fromPreset(o: Project, p: Preset): Project {
     rig: p.rig,
     preset: p.id,
   };
+}
+
+/** The design of a project that is not the one being edited. */
+export function designOf(o: Project): Design {
+  const hull = o.hull ?? suggestHulls(o.brief)[0].spec.id;
+  const rig = o.rig ?? suggestRigs(o.brief, hull)[0].spec.id;
+  return createDesign(o.brief, hull, rig, o.tuning, { helm: o.helm, rudder: o.rudder, stern: o.stern, square: o.square, spreaders: o.spreaders, preset: presetById(o.preset) });
+}
+
+/** Figures of a project that rest on this app's estimate because no source gives them; what the user set does not. */
+export function estimates(o: Project): Estimate[] {
+  const set: Partial<Record<Estimate, boolean>> = {
+    ballast: o.tuning.ballast !== 1,
+    steering: o.helm !== null || o.rudder !== null,
+    stern: o.stern !== null,
+    square: o.square !== null,
+    spreaders: o.spreaders !== null,
+  };
+  return (presetById(o.preset)?.estimated ?? []).filter((k) => !set[k]);
+}
+
+/** A first boat to compare with: the original of a changed production boat, or else the one closest in length. */
+export function rivalOf(o: Project, changed: boolean): Preset {
+  const own = presetById(o.preset);
+  if (own && changed) return own;
+  const far = (p: Preset) => Math.abs(Math.log(p.loa / o.brief.loa)) + (p.masts === o.brief.masts ? 0 : 1);
+  return PRESETS.filter((p) => p !== own).reduce((a, b) => (far(b) < far(a) ? b : a));
 }
 
 /** A new mast count needs another sail plan; going back to the original count brings back the original one. */

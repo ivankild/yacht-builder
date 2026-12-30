@@ -18,6 +18,22 @@ const run = (over: Partial<Conditions>, seconds: number, d = boat, watch?: (s: S
   return { s, r: s.read(c) };
 };
 
+describe('several boats at once', () => {
+  it('start alike in the same sea and part by their own speed', () => {
+    const small = createDesign({ loa: 7, beam: 2.5, cockpit: 'aft', masts: 1 }, 'performance', 'fractional');
+    const c = { wind: 14, windFrom: 60, wavesFrom: 60, height: 1, propulsion: 'auto' } as const;
+    const [a, b] = [new SeaTrial(boat, { ...calm, ...c }), new SeaTrial(small, { ...calm, ...c })];
+    expect(a.waves).toEqual(b.waves);
+    const made = [boat, small].map((d) => {
+      let way = 0;
+      const { r } = run(c, 40, d, (q) => (way += q.u * DT));
+      expect(r.sailed).toBeCloseTo(way, 1);
+      return r.sailed;
+    });
+    expect(made[0]).toBeGreaterThan(1.1 * made[1]);
+  });
+});
+
 describe('waves', () => {
   it('follow deep-water dispersion and the breaking limit', () => {
     expect(waveLength(10)).toBeCloseTo(156.1, 1);

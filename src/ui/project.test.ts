@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { presetById } from '../domain/presets';
 import { type Action, history, type History, startHistory } from './history';
-import { changes, DEFAULT_PROJECT, detachPreset, type Field, fromPreset, parseProject, type Project, resetAll, resetField, withMasts } from './project';
+import { createDesign } from '../domain/design';
+import { changes, DEFAULT_PROJECT, designOf, detachPreset, estimates, type Field, fromPreset, parseProject, type Project, resetAll, resetField, rivalOf, withMasts } from './project';
 
 const j70 = fromPreset(DEFAULT_PROJECT, presetById('j-70')!);
 const ketch = fromPreset(DEFAULT_PROJECT, presetById('nauticat-33')!);
@@ -40,6 +41,25 @@ describe('changes', () => {
     expect(sloop.rig).toBeNull();
     expect(list(sloop)).toEqual(['masts']);
     expect(withMasts(sloop, 2)).toEqual(ketch);
+  });
+});
+
+describe('comparing', () => {
+  it('builds another project as the editor would', () => {
+    const p = presetById('nauticat-33')!;
+    expect(designOf(ketch).mass).toEqual(createDesign(ketch.brief, p.hull, p.rig, undefined, { preset: p }).mass);
+    expect(designOf(DEFAULT_PROJECT).hull.id).toBe('cruiser');
+  });
+  it('starts with the original of a changed boat, or else a similar one', () => {
+    expect(rivalOf(j70, true).id).toBe('j-70');
+    expect(rivalOf(j70, false).id).not.toBe('j-70');
+    expect(rivalOf(ketch, false).masts).toBe(2);
+    expect(Math.abs(rivalOf(DEFAULT_PROJECT, false).loa - 12)).toBeLessThan(0.5);
+  });
+  it('does not call a figure the user set an estimate', () => {
+    expect(estimates(ketch)).toContain('stern');
+    expect(estimates({ ...ketch, stern: 0.5 })).not.toContain('stern');
+    expect(estimates(DEFAULT_PROJECT)).toEqual([]);
   });
 });
 

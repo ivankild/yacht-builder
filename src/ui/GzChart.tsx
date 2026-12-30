@@ -3,16 +3,12 @@ import type { Design } from '../domain/design';
 import type { Format } from '../domain/units';
 import { poly } from '../views/svg';
 
-const W = 316;
-const H = 190;
-const M = { l: 34, r: 16, t: 22, b: 34 };
+export const W = 316;
+export const H = 190;
+export const M = { l: 34, r: 16, t: 22, b: 34 };
 
-/** Righting arm against heel angle: one series, crosshair readout, table underneath. */
-export function GzChart({ d, fmt }: { d: Design; fmt: Format }) {
-  const { curve, avs, gzMax } = d.stability;
-  const [at, setAt] = useState<number | null>(null);
-  const arm = (gz: number) => fmt.toLength(gz);
-  const values = curve.map((p) => arm(p.gz));
+/** Scales, grid and labels for righting arms already in the shown unit. */
+export function gzAxes(values: number[], fmt: Format) {
   const raw = (Math.max(...values, 0.1) - Math.min(...values, 0)) / 4;
   const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10].find((n) => n >= raw) ?? 20;
   const lo = Math.floor(Math.min(...values, 0) / step) * step;
@@ -20,21 +16,50 @@ export function GzChart({ d, fmt }: { d: Design; fmt: Format }) {
   const x = (heel: number) => M.l + (heel / 180) * (W - M.l - M.r);
   const y = (v: number) => M.t + ((hi - v) / (hi - lo)) * (H - M.t - M.b);
   const ticks = Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
+  const grid = (
+    <>
+      {ticks.map((t) => (
+        <g key={t}>
+          <path className={Math.abs(t) < 1e-9 ? 'axis' : 'grid'} d={`M${M.l} ${y(t)}H${W - M.r}`} />
+          <text x={M.l - 6} y={y(t) + 4} textAnchor="end">{fmt.num(t, step < 1 ? (step === 0.25 ? 2 : 1) : 0)}</text>
+        </g>
+      ))}
+      {[0, 30, 60, 90, 120, 150, 180].map((h) => <text key={h} x={x(h)} y={H - 16} textAnchor="middle">{h}°</text>)}
+    </>
+  );
+  return { x, y, grid };
+}
+
+/** Index into a curve of `n` points at every 5° that the pointer or the arrow keys are on. */
+export function useHeel(n: number) {
+  const [at, setAt] = useState<number | null>(null);
+  const within = (i: number) => Math.max(0, Math.min(n - 1, i));
+  const events = {
+    onPointerMove: (e: PointerEvent<SVGSVGElement>) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      setAt(within(Math.round(((((e.clientX - r.left) / r.width) * W - M.l) / (W - M.l - M.r)) * 36)));
+    },
+    onPointerLeave: () => setAt(null),
+    onBlur: () => setAt(null),
+    onKeyDown: (e: KeyboardEvent) => {
+      const move = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!move) return;
+      e.preventDefault();
+      setAt((v) => within((v ?? 0) + move));
+    },
+  };
+  return { at, events };
+}
+
+/** Righting arm against heel angle: one series, crosshair readout, table underneath. */
+export function GzChart({ d, fmt }: { d: Design; fmt: Format }) {
+  const { curve, avs, gzMax } = d.stability;
+  const { at, events } = useHeel(curve.length);
+  const arm = (gz: number) => fmt.toLength(gz);
+  const { x, y, grid } = gzAxes(curve.map((p) => arm(p.gz)), fmt);
   const line = curve.map((p): [number, number] => [x(p.heel), y(arm(p.gz))]);
   const positive = [...curve.filter((p) => p.heel < avs && p.gz >= 0).map((p): [number, number] => [x(p.heel), y(arm(p.gz))]), [x(avs), y(0)] as [number, number]];
   const p = at === null ? null : curve[at];
-
-  const onMove = (e: PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const heel = ((((e.clientX - r.left) / r.width) * W - M.l) / (W - M.l - M.r)) * 180;
-    setAt(Math.max(0, Math.min(curve.length - 1, Math.round(heel / 5))));
-  };
-  const onKey = (e: KeyboardEvent) => {
-    const move = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!move) return;
-    e.preventDefault();
-    setAt((v) => Math.max(0, Math.min(curve.length - 1, (v ?? 0) + move)));
-  };
 
   return (
     <figure className="chart">
@@ -42,14 +67,8 @@ export function GzChart({ d, fmt }: { d: Design; fmt: Format }) {
       <p className="readout" aria-live="polite">
         {p ? <><strong>{fmt.length(p.gz)}</strong> at {p.heel}° heel, righting moment {fmt.moment(p.gz * d.mass.total * 9.81)}</> : 'Point at the curve to read values.'}
       </p>
-      <svg viewBox={`0 0 ${W} ${H}`} tabIndex={0} role="img" aria-label={`Righting arm peaks at ${fmt.length(gzMax.gz)} at ${gzMax.heel}° and vanishes at ${avs.toFixed(0)}°. Use arrow keys to read values.`} onPointerMove={onMove} onPointerLeave={() => setAt(null)} onKeyDown={onKey} onBlur={() => setAt(null)}>
-        {ticks.map((t) => (
-          <g key={t}>
-            <path className={Math.abs(t) < 1e-9 ? 'axis' : 'grid'} d={`M${M.l} ${y(t)}H${W - M.r}`} />
-            <text x={M.l - 6} y={y(t) + 4} textAnchor="end">{fmt.num(t, step < 1 ? (step === 0.25 ? 2 : 1) : 0)}</text>
-          </g>
-        ))}
-        {[0, 30, 60, 90, 120, 150, 180].map((h) => <text key={h} x={x(h)} y={H - 16} textAnchor="middle">{h}°</text>)}
+      <svg viewBox={`0 0 ${W} ${H}`} tabIndex={0} role="img" aria-label={`Righting arm peaks at ${fmt.length(gzMax.gz)} at ${gzMax.heel}° and vanishes at ${avs.toFixed(0)}°. Use arrow keys to read values.`} {...events}>
+        {grid}
         {avs > 0 && <path className="area" d={`${poly(positive)}Z`} />}
         <path className="series" d={poly(line)} />
         {gzMax.gz > 0 && <circle className="mark" cx={x(gzMax.heel)} cy={y(arm(gzMax.gz))} r={4} />}

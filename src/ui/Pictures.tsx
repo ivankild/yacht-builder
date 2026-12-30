@@ -3,7 +3,7 @@ import { deckLayout, tillerTip } from '../domain/deck';
 import { createDesign, type Design, rudderIdOf } from '../domain/design';
 import { deckY, profileZ, section, sheerZ, withFullness } from '../domain/hull';
 import type { CockpitId, HelmId, HullForm, MastCount, RigId, RudderId } from '../domain/types';
-import { poly, range } from '../views/svg';
+import { poly, range, sailPath } from '../views/svg';
 
 /**
  * Small pictures for the controls. Boats are drawn from the geometry of a design, bow to the right
@@ -54,11 +54,7 @@ export function BoatPicture({ d, w, h }: { d: Design; w: number; h: number }) {
   const at = (x: number, z: number) => `${u(x).toFixed(1)} ${v(z).toFixed(1)}`;
   return (
     <Picture w={w} h={h}>
-      {rig.sails.map(({ id, kind, tri: [tack, clew, head] }) => {
-        const belly = kind === 'main' ? 0.3 : -0.06;
-        const mid = { x: (clew.x + head.x) / 2 + (clew.x - tack.x) * belly, z: (clew.z + head.z) / 2 };
-        return <path key={id} className="sail" d={`M${at(tack.x, tack.z)}L${at(clew.x, clew.z)}Q${at(mid.x, mid.z)} ${at(head.x, head.z)}Z`} />;
-      })}
+      {rig.sails.map((q) => <path key={q.id} className="sail" d={sailPath({ u, v }, q)} />)}
       {rig.masts.map((m) => <path key={m.name} className="line" d={`M${at(m.x, m.zDeck)}L${at(m.x + (m.zTop - m.zDeck) * m.rake, m.zTop)}`} />)}
       {fore > 0 && <path className="line" d={`M${at(0.05 * L, sheerZ(form, 0.05 * L))}L${at(-fore, sheerZ(form, 0))}`} />}
       <Profile d={d} u={u} v={v} s={s} />

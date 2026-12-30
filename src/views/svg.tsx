@@ -1,4 +1,4 @@
-import type { Pt } from '../domain/types';
+import type { Pt, Sail } from '../domain/types';
 
 /** Maps metres to drawing pixels. `u` is horizontal, `v` vertical (already flipped). */
 export interface Frame {
@@ -20,6 +20,13 @@ export const poly = (pts: readonly (readonly [number, number])[], close = false)
   pts.map(([x, y], i) => `${i ? 'L' : 'M'}${r(x)} ${r(y)}`).join('') + (close ? 'Z' : '');
 
 export const mapPts = (f: Frame, pts: Pt[]): [number, number][] => pts.map((p) => [f.u(p.x), f.v(p.z)]);
+
+/** A sail as a plain outline, for drawings too small or too busy for battens and reefs. */
+export function sailPath({ u, v }: Pick<Frame, 'u' | 'v'>, { kind, tri: [tack, clew, head] }: Sail): string {
+  const at = (x: number, z: number) => `${r(u(x))} ${r(v(z))}`;
+  const belly = kind === 'main' ? 0.3 : -0.06;
+  return `M${at(tack.x, tack.z)}L${at(clew.x, clew.z)}Q${at((clew.x + head.x) / 2 + (clew.x - tack.x) * belly, (clew.z + head.z) / 2)} ${at(head.x, head.z)}Z`;
+}
 
 export const range = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 

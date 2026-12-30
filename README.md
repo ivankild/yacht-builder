@@ -44,6 +44,10 @@ All edits go through the reducer in `history.ts`, which gives undo and redo (Cmd
 
 Every push to `main` runs the tests, builds the app and publishes it to GitHub Pages (`.github/workflows/pages.yml`).
 
+## Comparing
+
+Compare in the header puts up to three other boats, production boats or saved projects, beside the one being edited, which stays editable. `CompareStage.tsx` draws them all to one scale, in a row or over each other; `ComparePanel.tsx` holds the table and the righting arms. Add a figure to the table in `sheet()`. The list lasts until the page is reloaded. The sea trial then runs all of them, each in its own pane with its own water, from the same start and under one camera.
+
 ## Presets
 
 A preset replaces the family ratios with published length, waterline, beam, draft, weights and sail plan. Changing length or beam scales them; choosing another hull profile drops them. The hull shape stays the nearest parametric family, adjusted to the boat's stern width and squareness, not the builder's lines, so stability figures for a preset are indicative. `presets.test.ts` checks every entry against its published numbers.

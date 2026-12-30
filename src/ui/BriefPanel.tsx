@@ -102,7 +102,7 @@ export function BriefPanel({ project, design, hulls, rigs, candidates, fmt, drop
             <span className="change">Change</span>
           </button>
         </div>
-        {choosing && <BoatGallery design={design} fmt={fmt} onPick={onPreset} onClose={() => setChoosing(false)} />}
+        {choosing && <BoatGallery title="Choose a boat to start from" own={design} fmt={fmt} onPick={onPreset} onClose={() => setChoosing(false)} />}
         <NumberField label="Length" log value={len(brief.loa)} min={len(LIMITS.loa[0])} max={len(LIMITS.loa[1])} {...size} correct={reset('loa', 'length')} onChange={(v) => onBrief({ loa: fmt.fromLength(v) })} />
         <NumberField label="Beam" value={len(brief.beam)} min={len(LIMITS.beam[0])} max={len(LIMITS.beam[1])} {...size} correct={reset('beam', 'beam') ?? useTypical} onChange={(v) => onBrief({ beam: fmt.fromLength(v) })} />
       </section>

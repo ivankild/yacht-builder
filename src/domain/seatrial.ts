@@ -61,6 +61,8 @@ const armAt = (curve: GzPoint[], heel: number) => {
 };
 
 export interface Readout {
+  /** Way made since the start, m. */
+  sailed: number;
   /** Knots. */
   speed: number;
   /** Degrees, positive to starboard. */
@@ -134,7 +136,9 @@ export class SeaTrial {
   dips = 0;
   capsizes = 0;
   maxHeel = 0;
-  /** Distance sailed since the start, m: east, north. */
+  /** Way made through the water since the start, m. */
+  sailed = 0;
+  /** Position since the start, m: east, north. */
   east = 0;
   north = 0;
   /** Centre of gravity aft of the stem. */
@@ -297,6 +301,7 @@ export class SeaTrial {
     const target = waveTrain(c);
     const ve = this.u * e + this.v * n;
     const vn = this.u * n - this.v * e;
+    this.sailed += this.u * dt;
     this.east += ve * dt;
     this.north += vn * dt;
     this.waves.forEach((w, i) => {
@@ -646,6 +651,7 @@ export class SeaTrial {
     const n = Math.cos(this.course);
     const omega = w.omega - w.k * this.u * (w.east * e + w.north * n);
     return {
+      sailed: this.sailed,
       speed: this.u / KN,
       heel: deg(this.roll),
       maxHeel: this.maxHeel,
