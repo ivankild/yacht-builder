@@ -64,3 +64,7 @@ The sea trial is a simplified model: buoyancy by strips for heave and pitch, the
 These four are not calibrated against measurements of a particular boat: compare designs with them, do not read them as limits.
 
 Concept-stage estimates only. Weights are family-typical ratios, not a weight budget. Stability assumes a watertight coachroof, ignores buoyancy of a raised pilothouse, and holds trim fixed. ISO category results are indicative and no substitute for an assessment. No scantlings or rig-load engineering.
+
+## Licence
+
+[MIT](LICENSE)
